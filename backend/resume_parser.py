@@ -1,16 +1,13 @@
-import os
+import sys
 import fitz  # PyMuPDF
 from dotenv import load_dotenv
-from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field
 
+import gemini
+
 # Load environment variables
 load_dotenv()
-
-# Initialize Gemini Client
-api_key = os.getenv("GEMINI_API_KEY")
-client = genai.Client(api_key=api_key)
 
 # 1. Define the strict JSON structure we want Gemini to return
 class ResumeData(BaseModel):
@@ -40,8 +37,8 @@ def parse_resume_with_gemini(raw_text: str) -> str:
     {raw_text}
     """
     
-    response = client.models.generate_content(
-        model="gemini-2.5-flash",
+    response = gemini.get_client().models.generate_content(
+        model=gemini.MODEL,
         contents=prompt,
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
@@ -51,17 +48,6 @@ def parse_resume_with_gemini(raw_text: str) -> str:
     return response.text
 
 if __name__ == "__main__":
-    # Test the pipeline
-    pdf_filename = "my_resume.pdf"
-    
-    print(f"1. Extracting text from {pdf_filename}...")
-    raw_resume_text = extract_text_from_pdf(pdf_filename)
-    
-    if raw_resume_text:
-        print("2. Text extracted! Sending to Gemini for structuring...")
-        structured_json = parse_resume_with_gemini(raw_resume_text)
-        
-        print("\n--- Structured Resume JSON ---")
-        print(structured_json)
-    else:
-        print("Failed to extract text. Make sure 'my_resume.pdf' is in the backend folder.")
+    # Manual check against the real API: python resume_parser.py path/to/resume.pdf
+    text = extract_text_from_pdf(sys.argv[1])
+    print(parse_resume_with_gemini(text) if text else "Could not read any text from that PDF.")

@@ -1,25 +1,21 @@
-import os
 import json
 from typing import TypedDict, List, Optional
 from dotenv import load_dotenv
 
 from langgraph.graph import StateGraph, END
-from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field
 
-from resume_parser import extract_text_from_pdf, parse_resume_with_gemini
+import gemini
+from resume_parser import parse_resume_with_gemini
 from company_research import research_company, synthesize_brief
 
 load_dotenv()
 
-# Initialize Gemini Client
-api_key = os.getenv("GEMINI_API_KEY")
-client = genai.Client(api_key=api_key)
-
 # 1. Define the Global State that travels across every node
 class InterviewState(TypedDict):
     company_name: str
+    target_role: str
     job_description: str
     raw_resume: str
     parsed_resume: dict
@@ -53,7 +49,7 @@ def intake_node(state: InterviewState) -> dict:
 # --- NODE 2: Company Research ---
 def research_node(state: InterviewState) -> dict:
     print(f"\n[State Machine] 2. Executing Deep Research for '{state['company_name']}'...")
-    raw_search = research_company(state["company_name"])
+    raw_search = research_company(state["company_name"], state["target_role"])
     brief_json_str = synthesize_brief(state["company_name"], raw_search)
     brief_data = json.loads(brief_json_str)
     return {"company_brief": brief_data}
@@ -72,8 +68,8 @@ def gap_analysis_node(state: InterviewState) -> dict:
     {state['job_description']}
     """
     
-    response = client.models.generate_content(
-        model="gemini-2.5-flash",
+    response = gemini.get_client().models.generate_content(
+        model=gemini.MODEL,
         contents=prompt,
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
@@ -99,8 +95,8 @@ def behavioral_question_node(state: InterviewState) -> dict:
     the company's core values while touching upon their background.
     Return ONLY the question text.
     """
-    response = client.models.generate_content(
-        model="gemini-2.5-flash",
+    response = gemini.get_client().models.generate_content(
+        model=gemini.MODEL,
         contents=prompt
     )
     return {"current_question": response.text.strip()}
@@ -123,43 +119,3 @@ workflow.add_edge("behavioral_round", END)
 
 # Compile Graph
 interview_app = workflow.compile()
-
-if __name__ == "__main__":
-    print("Testing LangGraph Pipeline...")
-    
-    # 1. Load actual resume text
-    resume_text = extract_text_from_pdf("my_resume.pdf")
-    
-    # 2. Sample target job description
-    sample_job_desc = """
-    Software Engineer - Backend (L4/L5)
-    Requirements:
-    - Strong experience in Python, API design, and distributed systems.
-    - Deep knowledge of PostgreSQL, relational databases, and data modeling.
-    - Experience with cloud architecture and on-call ownership of production services.
-    - Strong communication, proactive problem-solving, and alignment with customer obsession.
-    """
-    
-    initial_state: InterviewState = {
-        "company_name": "Amazon",
-        "job_description": sample_job_desc,
-        "raw_resume": resume_text,
-        "parsed_resume": {},
-        "company_brief": {},
-        "resume_gap_analysis": {},
-        "current_question": "",
-        "user_answer": "",
-        "evaluations": [],
-        "final_report": {}
-    }
-    
-    result = interview_app.invoke(initial_state)
-    
-    print("\n==========================================")
-    print("           PIPELINE EXECUTION COMPLETE     ")
-    print("==========================================")
-    print("\n--- RESUME GAP ANALYSIS ---")
-    print(json.dumps(result["resume_gap_analysis"], indent=2))
-    
-    print("\n--- GENERATED INTERVIEW QUESTION ---")
-    print(result["current_question"])

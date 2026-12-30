@@ -5,11 +5,16 @@ from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 load_dotenv()
 
-# Pull the Supabase PostgreSQL URL from .env
-SQLALCHEMY_DATABASE_URL = os.getenv("DATABASE_URL")
+# Supabase PostgreSQL in deployment; a local SQLite file when nothing is set,
+# so the app can be run and tested without any account.
+SQLALCHEMY_DATABASE_URL = os.getenv("DATABASE_URL") or "sqlite:///./pragma.db"
 
-# Create the engine that talks to Supabase
-engine = create_engine(SQLALCHEMY_DATABASE_URL)
+if SQLALCHEMY_DATABASE_URL.startswith("sqlite"):
+    # FastAPI runs sync endpoints in a thread pool; SQLite refuses cross-thread use by default.
+    engine = create_engine(SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False})
+else:
+    # Hosted Postgres drops idle connections, so test each one before using it.
+    engine = create_engine(SQLALCHEMY_DATABASE_URL, pool_pre_ping=True)
 
 # Create a session factory for database transactions
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
