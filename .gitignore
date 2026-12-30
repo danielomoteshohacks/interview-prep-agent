@@ -7,3 +7,13 @@ __pycache__/
 node_modules/
 dist/
 .vite/
+# Personal data and local databases: resumes and vector stores must never be committed
+backend/*.pdf
+backend/chroma_data/
+*.db
+*.sqlite3
+
+# Local environment files (the .env.example templates stay tracked)
+.env.*
+!.env.example
+CLAUDE.md

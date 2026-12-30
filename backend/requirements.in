@@ -1,0 +1,14 @@
+fastapi
+uvicorn[standard]
+python-multipart
+pydantic[email]
+SQLAlchemy
+psycopg2-binary
+PyJWT
+bcrypt
+python-dotenv
+# 2.x pulls in an ML layout stack (onnxruntime, numpy) that plain text extraction does not need
+PyMuPDF<2
+google-genai
+langgraph
+tavily-python

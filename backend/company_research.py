@@ -1,16 +1,14 @@
+import json
 import os
 from dotenv import load_dotenv
 from tavily import TavilyClient
-from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field
 
+import gemini
+
 # Load environment variables
 load_dotenv()
-
-# Initialize APIs
-tavily_client = TavilyClient(api_key=os.getenv("TAVILY_API_KEY"))
-gemini_client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
 
 # 1. Expanded strict JSON structure for deep interview context
 class CompanyBrief(BaseModel):
@@ -19,14 +17,20 @@ class CompanyBrief(BaseModel):
     recent_news: str = Field(description="Recent company news or product launches")
     interview_process: str = Field(description="Detailed breakdown of their interview process, rounds, LeetCode patterns, and specific candidate stories or behavioral focuses")
 
-def research_company(company_name: str) -> str:
+def research_company(company_name: str, role: str) -> str:
     """Runs multiple deep targeted web searches to build massive context."""
+    api_key = os.getenv("TAVILY_API_KEY")
+    if not api_key:
+        # Web research is optional; the interview still works without it.
+        print("TAVILY_API_KEY is not set; skipping company web research.")
+        return ""
+    tavily_client = TavilyClient(api_key=api_key)
     print(f"\n1. Running deep targeted searches for '{company_name}'...")
     
     # We use the 2-3 targeted queries allowed by the MVP plan to get specific data
     queries = [
-        f"{company_name} software engineering tech stack and engineering blog",
-        f"{company_name} software engineer interview process questions Glassdoor candidate stories"
+        f"{company_name} {role} tools, culture and recent news",
+        f"{company_name} {role} interview process questions candidate experiences"
     ]
     
     aggregated_context = ""
@@ -39,6 +43,8 @@ def research_company(company_name: str) -> str:
                 search_depth="advanced",  # Forces Tavily to scrape deeper page content
                 max_results=3 # Pulls the top 3 deep results per query
             )
+            if not search_result['results']:
+                continue
             aggregated_context += f"--- Results for: {q} ---\n"
             aggregated_context += "\n\n".join([result['content'] for result in search_result['results']])
             aggregated_context += "\n\n"
@@ -49,6 +55,14 @@ def research_company(company_name: str) -> str:
 
 def synthesize_brief(company_name: str, raw_context: str) -> str:
     """Uses Gemini to structure the massive raw search data into a clean JSON brief."""
+    if not raw_context.strip():
+        # Never ask the model to "summarise" research that does not exist: it would invent it.
+        return json.dumps({
+            "culture": "Not researched. Assume a standard professional culture.",
+            "tech_stack": [],
+            "recent_news": "Not researched.",
+            "interview_process": "Not researched. Use a standard behavioral interview.",
+        })
     print("2. Synthesizing deep research with Gemini...")
     prompt = f"""
     You are an expert technical recruiter preparing a candidate. 
@@ -59,8 +73,8 @@ def synthesize_brief(company_name: str, raw_context: str) -> str:
     {raw_context}
     """
     
-    response = gemini_client.models.generate_content(
-        model="gemini-2.5-flash",
+    response = gemini.get_client().models.generate_content(
+        model=gemini.MODEL,
         contents=prompt,
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
@@ -68,19 +82,3 @@ def synthesize_brief(company_name: str, raw_context: str) -> str:
         ),
     )
     return response.text
-
-if __name__ == "__main__":
-    # Dynamically accept ANY company name for testing
-    target_company = input("Enter a company to research (e.g., Google, Netflix, Paystack): ")
-    
-    if not target_company.strip():
-        target_company = "Google" # Fallback if you just hit enter
-        
-    raw_data = research_company(target_company)
-    
-    if raw_data:
-        brief_json = synthesize_brief(target_company, raw_data)
-        print("\n--- Final Deep Company Brief ---")
-        print(brief_json)
-    else:
-        print("Failed to gather research. Check your Tavily API key.")
