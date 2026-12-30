@@ -1,7 +1,8 @@
 import React, { useState, useEffect, createContext, useContext } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Sun, Moon, Briefcase, LineChart, Stethoscope, Palette, ChevronRight, CheckCircle2, Star, ArrowRight, PlayCircle, Shield } from 'lucide-react';
+import { Sun, Moon, Briefcase, LineChart, Stethoscope, Palette, ChevronRight, Star, ArrowRight, PlayCircle } from 'lucide-react';
+import Apply from './Apply';
 
 // ==========================================
 // 1. ROBUST THEME CONTEXT (Light Mode Default)
@@ -10,8 +11,8 @@ type Theme = 'light' | 'dark';
 const ThemeContext = createContext<{ theme: Theme; toggleTheme: () => void }>({ theme: 'light', toggleTheme: () => {} });
 
 const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
-  // Hard-coded to start in light mode
-  const [theme, setTheme] = useState<Theme>('light');
+  // Light by default; the visitor's choice is remembered in this browser.
+  const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'));
 
   useEffect(() => {
     // This explicitly targets the <html> tag.
@@ -22,6 +23,7 @@ const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
     } else {
       root.classList.remove('dark');
     }
+    localStorage.setItem('theme', theme);
   }, [theme]);
 
   const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
@@ -76,10 +78,9 @@ const Navbar = () => {
         </Link>
         
         {/* Nav Links */}
-        <div className="hidden md:flex items-center gap-8 font-sans text-sm font-medium">
-          <Link to="/platform" className="text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors duration-300">Platform</Link>
-          <Link to="/professions" className="text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors duration-300">Professions</Link>
-          <Link to="/pricing" className="text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors duration-300">Pricing</Link>
+        <div className="flex items-center gap-3 md:gap-8 font-sans text-sm font-medium">
+          <Link to="/#features" className="hidden md:block text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors duration-300">Features</Link>
+          <Link to="/#professions" className="hidden md:block text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors duration-300">Professions</Link>
           
           <button 
             onClick={toggleTheme} 
@@ -93,9 +94,8 @@ const Navbar = () => {
 
           <Link to="/login" className="text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 transition-colors duration-300">Sign In</Link>
           
-          {/* Fixed CTA Button - Clean, visible, professional */}
-          <Link to="/apply" className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 rounded-full text-sm font-semibold transition-all duration-300 shadow-md hover:shadow-blue-600/30 hover:-translate-y-0.5">
-            Start Free Trial
+          <Link to="/apply" className="bg-blue-600 hover:bg-blue-700 text-white hidden sm:block px-6 py-2.5 rounded-full text-sm font-semibold transition-all duration-300 shadow-md hover:shadow-blue-600/30 hover:-translate-y-0.5">
+            Get started
           </Link>
         </div>
       </div>
@@ -121,7 +121,7 @@ const Home = () => {
           <FadeIn>
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-blue-50 dark:bg-blue-900/30 border border-blue-100 dark:border-blue-800/50 text-blue-700 dark:text-blue-300 mb-8 transition-colors duration-500">
               <Star size={14} className="fill-blue-600 dark:fill-blue-400" />
-              <span className="text-xs font-bold uppercase tracking-wider">The #1 Interview Platform</span>
+              <span className="text-xs font-bold uppercase tracking-wider">AI mock interviews</span>
             </div>
           </FadeIn>
           
@@ -140,11 +140,11 @@ const Home = () => {
           
           <FadeIn delay={0.3} className="flex flex-wrap gap-4 w-full">
             <Link to="/apply" className="bg-blue-600 hover:bg-blue-700 text-white px-8 py-4 rounded-full font-semibold transition-all duration-300 flex items-center justify-center gap-2 shadow-xl shadow-blue-600/20 hover:-translate-y-1 w-full md:w-auto">
-              Start Practicing Now <ArrowRight size={18} />
+              Start practising <ArrowRight size={18} />
             </Link>
-            <button className="bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 px-8 py-4 rounded-full font-medium hover:bg-slate-50 dark:hover:bg-slate-700 transition-all duration-300 flex items-center justify-center gap-2 w-full md:w-auto">
+            <Link to="/#how" className="bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 px-8 py-4 rounded-full font-medium hover:bg-slate-50 dark:hover:bg-slate-700 transition-all duration-300 flex items-center justify-center gap-2 w-full md:w-auto">
               <PlayCircle size={18} /> See How It Works
-            </button>
+            </Link>
           </FadeIn>
         </div>
 
@@ -165,23 +165,11 @@ const Home = () => {
             <img src="https://images.unsplash.com/photo-1600880292203-757bb62b4baf?auto=format&fit=crop&q=80&w=600" alt="Creative Professional" className="w-full h-full object-cover" />
           </FadeIn>
           
-          {/* Decorative Elements */}
-          <FadeIn delay={0.8} className="absolute top-20 left-20 bg-white dark:bg-slate-800 p-4 rounded-xl shadow-xl border border-slate-100 dark:border-slate-700 z-40 animate-bounce" style={{ animationDuration: '3s' }}>
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center text-green-600 dark:text-green-400">
-                <CheckCircle2 size={20} />
-              </div>
-              <div>
-                <p className="text-sm font-bold text-slate-900 dark:text-white">Offer Accepted</p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Just now</p>
-              </div>
-            </div>
-          </FadeIn>
         </div>
       </section>
 
       {/* --- INDUSTRY ICONS STRIP --- */}
-      <section className="py-10 border-y border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 transition-colors duration-500 relative z-10">
+      <section id="professions" className="py-10 border-y border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 transition-colors duration-500 relative z-10">
         <div className="max-w-7xl mx-auto px-6">
           <p className="text-center text-sm font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-8">Tailored for professionals in</p>
           <div className="flex flex-wrap justify-center gap-10 md:gap-20 opacity-70">
@@ -189,13 +177,12 @@ const Home = () => {
             <FadeIn delay={0.2} className="flex flex-col items-center gap-2"><LineChart size={28} className="text-slate-700 dark:text-slate-300" /><span className="text-xs font-medium text-slate-700 dark:text-slate-300">Finance</span></FadeIn>
             <FadeIn delay={0.3} className="flex flex-col items-center gap-2"><Stethoscope size={28} className="text-slate-700 dark:text-slate-300" /><span className="text-xs font-medium text-slate-700 dark:text-slate-300">Healthcare</span></FadeIn>
             <FadeIn delay={0.4} className="flex flex-col items-center gap-2"><Palette size={28} className="text-slate-700 dark:text-slate-300" /><span className="text-xs font-medium text-slate-700 dark:text-slate-300">Creative</span></FadeIn>
-            <FadeIn delay={0.5} className="flex flex-col items-center gap-2"><Shield size={28} className="text-slate-700 dark:text-slate-300" /><span className="text-xs font-medium text-slate-700 dark:text-slate-300">Legal</span></FadeIn>
           </div>
         </div>
       </section>
 
       {/* --- FEATURES GRID --- */}
-      <section className="max-w-7xl mx-auto px-6 py-32 z-10 relative">
+      <section id="features" className="max-w-7xl mx-auto px-6 py-32 z-10 relative">
         <FadeIn direction="up">
           <div className="text-center mb-20">
             <h2 className="text-3xl md:text-5xl font-bold text-slate-900 dark:text-white mb-6 transition-colors duration-500">Everything you need to succeed.</h2>
@@ -223,9 +210,9 @@ const Home = () => {
               <div className="w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center mb-6 transition-transform duration-300 group-hover:scale-110">
                 <LineChart size={28} />
               </div>
-              <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-4 transition-colors duration-500">Real-Time Feedback</h3>
+              <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-4 transition-colors duration-500">Feedback on every answer</h3>
               <p className="text-slate-600 dark:text-slate-400 leading-relaxed transition-colors duration-500">
-                Get immediate, actionable insights on your communication style, structural clarity (STAR method), and content accuracy right after you speak.
+                Get immediate, actionable insights on your communication style, structural clarity (STAR method), and content accuracy right after you send it.
               </p>
             </div>
           </FadeIn>
@@ -245,12 +232,12 @@ const Home = () => {
       </section>
 
       {/* --- HOW IT WORKS SECTION (Alternating Layout) --- */}
-      <section className="py-24 bg-slate-50 dark:bg-slate-900/50 border-t border-slate-200 dark:border-slate-800 transition-colors duration-500">
+      <section id="how" className="py-24 bg-slate-50 dark:bg-slate-900/50 border-t border-slate-200 dark:border-slate-800 transition-colors duration-500">
         <div className="max-w-7xl mx-auto px-6">
           <FadeIn>
             <div className="text-center mb-20">
               <h2 className="text-3xl md:text-5xl font-bold text-slate-900 dark:text-white mb-6">How Pragma Works</h2>
-              <p className="text-slate-600 dark:text-slate-400 text-lg">Three simple steps to interview confidence.</p>
+              <p className="text-slate-600 dark:text-slate-400 text-lg">Two steps from resume to practice.</p>
             </div>
           </FadeIn>
 
@@ -276,7 +263,7 @@ const Home = () => {
               <div className="w-12 h-12 rounded-full bg-blue-100 dark:bg-blue-900/50 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold text-xl mb-6">2</div>
               <h3 className="text-3xl font-bold text-slate-900 dark:text-white mb-4">Engage the Interviewer</h3>
               <p className="text-slate-600 dark:text-slate-400 text-lg leading-relaxed">
-                Enter a distraction-free environment. Answer questions verbally or via text. The interviewer will challenge you, ask for clarifications, and probe your experience just like a real hiring manager.
+                Enter a distraction-free environment. Answer in text. The interviewer will challenge you, ask for clarifications, and probe your experience just like a real hiring manager.
               </p>
             </FadeIn>
             <FadeIn direction="left">
@@ -297,7 +284,7 @@ const Home = () => {
             
             <h2 className="text-3xl md:text-5xl font-bold text-white mb-6 relative z-10">Your next career move starts here.</h2>
             <p className="text-blue-100 max-w-xl mx-auto text-lg mb-10 relative z-10">
-              Join thousands of professionals who have used Pragma to overcome interview anxiety and secure their dream roles.
+              Practise with questions built from your own resume and the job you want.
             </p>
             <Link to="/apply" className="inline-flex bg-white text-blue-900 px-10 py-4 rounded-full font-bold text-lg hover:scale-105 hover:shadow-xl transition-all duration-300 relative z-10">
               Create Your Free Account
@@ -313,43 +300,10 @@ const Home = () => {
 // 5. CLEAN PROFESSIONAL FOOTER
 // ==========================================
 const Footer = () => (
-  <footer className="w-full bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 pt-20 pb-10 transition-colors duration-500 z-10 relative">
-    <div className="max-w-7xl mx-auto px-6 grid grid-cols-2 md:grid-cols-4 gap-12 mb-16">
-      <div className="col-span-2 md:col-span-1">
-        <div className="flex items-center gap-2 mb-6">
-          <div className="w-7 h-7 rounded bg-blue-600 flex items-center justify-center text-white font-bold text-sm">P.</div>
-          <span className="font-sans font-bold text-xl text-slate-900 dark:text-white">Pragma</span>
-        </div>
-        <p className="text-slate-500 dark:text-slate-400 text-sm leading-relaxed">
-          Empowering professionals across all industries to master the art of the interview.
-        </p>
-      </div>
-      <div>
-        <h4 className="font-bold text-slate-900 dark:text-white mb-6">Platform</h4>
-        <ul className="space-y-4 text-sm text-slate-500 dark:text-slate-400">
-          <li className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer">How it Works</li>
-          <li className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer">Pricing</li>
-          <li className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer">Success Stories</li>
-        </ul>
-      </div>
-      <div>
-        <h4 className="font-bold text-slate-900 dark:text-white mb-6">Professions</h4>
-        <ul className="space-y-4 text-sm text-slate-500 dark:text-slate-400">
-          <li className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer">Business & Management</li>
-          <li className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer">Healthcare & Medicine</li>
-          <li className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer">Design & Creative</li>
-        </ul>
-      </div>
-      <div>
-        <h4 className="font-bold text-slate-900 dark:text-white mb-6">Legal</h4>
-        <ul className="space-y-4 text-sm text-slate-500 dark:text-slate-400">
-          <li className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer">Privacy Policy</li>
-          <li className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer">Terms of Service</li>
-        </ul>
-      </div>
-    </div>
-    <div className="max-w-7xl mx-auto px-6 text-center text-slate-500 dark:text-slate-500 text-sm border-t border-slate-200 dark:border-slate-800 pt-8">
-      © 2026 Pragma Inc. All rights reserved.
+  <footer className="w-full bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 py-10 transition-colors duration-500 z-10 relative">
+    <div className="max-w-7xl mx-auto px-6 flex flex-col items-center gap-3 text-sm text-slate-500 dark:text-slate-400">
+      <p>Pragma, a mock interview practice project.</p>
+      <a href="https://github.com/danielomoteshohacks/interview-prep-agent" className="hover:text-blue-600 underline">Source code on GitHub</a>
     </div>
   </footer>
 );
@@ -363,6 +317,8 @@ const AnimatedRoutes = () => {
     <AnimatePresence mode="wait">
       <Routes location={location} key={location.pathname}>
         <Route path="/" element={<Home />} />
+        <Route path="/apply" element={<Apply key="apply" />} />
+        <Route path="/login" element={<Apply key="login" />} />
         <Route path="*" element={<Home />} />
       </Routes>
     </AnimatePresence>
@@ -372,6 +328,13 @@ const AnimatedRoutes = () => {
 // This wrapper forces Tailwind to read our light/dark state instantly
 const ThemeLayout = () => {
   const { theme } = useContext(ThemeContext);
+  const { pathname, hash } = useLocation();
+
+  // Client-side navigation does not scroll to #sections by itself.
+  useEffect(() => {
+    if (hash) setTimeout(() => document.querySelector(hash)?.scrollIntoView({ behavior: 'smooth' }), 350);
+    else window.scrollTo(0, 0);
+  }, [pathname, hash]);
   return (
     <div className={`${theme} w-full min-h-screen transition-colors duration-500`}>
       <div className="min-h-screen font-sans flex flex-col relative text-slate-900 dark:text-slate-200 bg-white dark:bg-slate-900 transition-colors duration-500">

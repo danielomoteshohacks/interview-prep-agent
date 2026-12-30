@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Mail, Lock, Briefcase, LineChart, Stethoscope, Palette, ArrowRight, UploadCloud, FileText, Image as ImageIcon, CheckCircle2, ChevronRight, Loader2 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
+import { api, fileBody, jsonBody } from './api';
+import Interview from './Interview';
+import type { SessionInfo } from './Interview';
 
 // --- MOCK DATA FOR GAMIFIED ONBOARDING ---
 const INDUSTRIES = [
@@ -12,7 +15,8 @@ const INDUSTRIES = [
 ];
 
 export default function Apply() {
-  const navigate = useNavigate();
+  const startsAtLogin = useLocation().pathname === '/login';
+  const [session, setSession] = useState<SessionInfo | null>(null);
   
   // --- WIZARD STATE ---
   const [step, setStep] = useState(1);
@@ -20,7 +24,7 @@ export default function Apply() {
   const [error, setError] = useState('');
 
   // --- AUTH STATE ---
-  const [isLogin, setIsLogin] = useState(false);
+  const [isLogin, setIsLogin] = useState(startsAtLogin);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [token, setToken] = useState('');
@@ -37,85 +41,53 @@ export default function Apply() {
   const [jdImage, setJdImage] = useState<File | null>(null);
 
   // --- API HANDLERS ---
-  const handleAuth = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const run = async (action: () => Promise<void>) => {
     setIsLoading(true);
     setError('');
     try {
-      const endpoint = isLogin ? '/auth/login' : '/auth/signup';
-      const body = isLogin 
-        ? new URLSearchParams({ username: email, password: password }) // OAuth2 requires form data
-        : JSON.stringify({ email, password });
-
-      const headers = isLogin 
-        ? { 'Content-Type': 'application/x-www-form-urlencoded' }
-        : { 'Content-Type': 'application/json' };
-
-      const res = await fetch(`http://127.0.0.1:8000${endpoint}`, {
-        method: 'POST',
-        headers,
-        body,
-      });
-
-      if (!res.ok) throw new Error('Authentication failed. Check credentials.');
-      
-      const data = await res.json();
-      if (isLogin) {
-        setToken(data.access_token);
-        setStep(2);
-      } else {
-        // Auto-login after signup
-        const loginRes = await fetch('http://127.0.0.1:8000/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams({ username: email, password: password })
-        });
-        const loginData = await loginRes.json();
-        setToken(loginData.access_token);
-        setStep(2);
-      }
-    } catch (err: any) {
-      setError(err.message);
+      await action();
+    } catch (err) {
+      setError((err as Error).message);
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleProfileSave = async () => {
-    if (!selectedIndustry || !selectedRole || !targetCompany) {
+  const handleAuth = (e: React.FormEvent) => {
+    e.preventDefault();
+    run(async () => {
+      if (!isLogin) await api('/auth/signup', jsonBody('POST', { email, password }));
+      // OAuth2 login takes form data, not JSON. Signing up logs you straight in.
+      const data = await api<{ access_token: string }>('/auth/login', {
+        method: 'POST',
+        body: new URLSearchParams({ username: email, password }),
+      });
+      setToken(data.access_token);
+      setStep(2);
+    });
+  };
+
+  const handleProfileSave = () => {
+    if (!selectedIndustry || !selectedRole || !targetCompany.trim()) {
       setError('Please complete all fields.');
       return;
     }
-    setIsLoading(true);
-    setError('');
-    try {
-      const res = await fetch('http://127.0.0.1:8000/api/profile', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          industry: selectedIndustry,
-          target_role: selectedRole,
-          target_company: targetCompany
-        })
-      });
-      if (!res.ok) throw new Error('Failed to save profile');
+    run(async () => {
+      await api('/api/profile', jsonBody('PUT', {
+        industry: selectedIndustry,
+        target_role: selectedRole,
+        target_company: targetCompany.trim(),
+      }), token);
       setStep(3);
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setIsLoading(false);
-    }
+    });
   };
 
-  const handleLaunch = async () => {
+  const handleLaunch = () => {
     if (!resumeFile) {
       setError('Please upload your resume.');
       return;
     }
-    if (jdMode === 'text' && !jdText) {
+    if (jdMode === 'text' && !jdText.trim()) {
       setError('Please paste the job description.');
       return;
     }
@@ -123,24 +95,34 @@ export default function Apply() {
       setError('Please upload the job description screenshot.');
       return;
     }
-
-    setIsLoading(true);
-    setError('');
-    
-    // NOTE: In the next phase, we will wire up the actual file upload logic to your backend here.
-    // For now, we simulate the loading state to show the UX transition.
-    setTimeout(() => {
-      setIsLoading(false);
-      alert("MVP Milestone: API wired! Ready to transition to Interview HUD.");
-    }, 2000);
+    run(async () => {
+      const jobDescription = jdMode === 'text'
+        ? jdText
+        : (await api<{ job_description: string }>('/job-description/extract', fileBody(jdImage!), token)).job_description;
+      const resume = await api<{ resume_id: number }>('/upload-resume', fileBody(resumeFile), token);
+      const started = await api<SessionInfo>('/sessions', jsonBody('POST', {
+        resume_id: resume.resume_id,
+        company_name: targetCompany.trim(),
+        job_description: jobDescription,
+      }), token);
+      setSession(started);
+    });
   };
 
   // --- ANIMATION VARIANTS ---
   const pageVariants = {
     initial: { opacity: 0, y: 20 },
-    animate: { opacity: 1, y: 0, transition: { duration: 0.5, ease: 'easeOut' } },
+    animate: { opacity: 1, y: 0, transition: { duration: 0.5, ease: 'easeOut' as const } },
     exit: { opacity: 0, y: -20, transition: { duration: 0.3 } }
   };
+
+  if (session) {
+    return (
+      <div className="min-h-[calc(100vh-80px)] w-full max-w-2xl mx-auto py-12 px-6">
+        <Interview session={session} token={token} />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-[calc(100vh-80px)] w-full bg-slate-50 dark:bg-slate-900 flex flex-col items-center py-12 px-6">
@@ -170,7 +152,7 @@ export default function Apply() {
                   {isLogin ? 'Welcome back.' : 'Create your account.'}
                 </h2>
                 <p className="text-slate-500 dark:text-slate-400">
-                  {isLogin ? 'Enter your details to access your dashboard.' : 'Start your journey to interview mastery.'}
+                  {isLogin ? 'Sign in to start a new mock interview.' : 'An account is needed to save your interview.'}
                 </p>
               </div>
 
@@ -178,7 +160,7 @@ export default function Apply() {
 
               <form onSubmit={handleAuth} className="space-y-5">
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Work Email</label>
+                  <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Email</label>
                   <div className="relative">
                     <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
                     <input 
@@ -201,7 +183,8 @@ export default function Apply() {
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       className="w-full pl-12 pr-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-600 focus:border-transparent transition-all outline-none"
-                      placeholder="••••••••"
+                      placeholder="At least 8 characters"
+                      minLength={isLogin ? undefined : 8}
                     />
                   </div>
                 </div>
@@ -266,7 +249,7 @@ export default function Apply() {
                     </div>
 
                     <div>
-                      <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Target Company (Optional, but recommended)</label>
+                      <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Target Company</label>
                       <input 
                         type="text" 
                         value={targetCompany}
@@ -278,7 +261,7 @@ export default function Apply() {
 
                     <button 
                       onClick={handleProfileSave}
-                      disabled={isLoading || !selectedRole}
+                      disabled={isLoading || !selectedRole || !targetCompany.trim()}
                       className="w-full py-4 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold text-lg hover:bg-slate-800 dark:hover:bg-slate-100 transition-all flex justify-center items-center gap-2 disabled:opacity-50 mt-6"
                     >
                       {isLoading ? <Loader2 className="animate-spin" size={24} /> : <>Next Step <ArrowRight size={20} /></>}
@@ -312,7 +295,7 @@ export default function Apply() {
                       {resumeFile ? <CheckCircle2 className="text-green-500" size={28} /> : <UploadCloud className="text-blue-500" size={28} />}
                     </div>
                     <span className="font-semibold text-slate-700 dark:text-slate-300">
-                      {resumeFile ? resumeFile.name : 'Click or drag your PDF here'}
+                      {resumeFile ? resumeFile.name : 'Click to choose your PDF'}
                     </span>
                   </label>
                 </div>
